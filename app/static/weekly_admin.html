@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>地区周报工作台 · 香港插班</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2/dist/index.css">
+  <link href="/static/fonts/fonts.css" rel="stylesheet">
+  <link href="/static/weekly_admin.css" rel="stylesheet">
+</head>
+<body>
+<div id="app" v-cloak>
+  <header class="admin-top">
+    <div class="admin-top-inner">
+      <span class="brand-seal" aria-hidden="true">插</span>
+      <div><div class="admin-title">地区周报工作台</div><div class="admin-sub">生成本周草稿 → 编辑与取舍 → 预览发布</div></div>
+      <div class="top-actions">
+        <a href="/weekly" target="_blank" rel="noopener">公开周报 ↗</a>
+        <a href="/">学校名录</a>
+        <span class="admin-user" v-if="auth.user">{{ auth.user.username }}</span>
+        <button v-if="auth.user" type="button" class="logout-link" @click="logout">退出</button>
+      </div>
+    </div>
+  </header>
+
+  <div v-if="!auth.loaded" class="access-state"><p>正在检查登录状态…</p></div>
+  <div v-else-if="!auth.user" class="access-state">
+    <h1>需要管理员登录</h1>
+    <p>登录后还要通过服务端管理员白名单校验，普通用户无法读取或编辑周报。</p>
+    <el-button type="primary" @click="SchoolAuth.openDialog('login')">登录</el-button>
+  </div>
+  <div v-else-if="permissionError" class="access-state">
+    <h1>没有周报管理权限</h1>
+    <p>{{ permissionError }}。请在 ADMIN_USERNAMES 中配置当前用户名；空配置表示无人有管理权限。</p>
+  </div>
+
+  <main v-else class="admin-main">
+    <div class="admin-heading">
+      <div><h1>地区周报</h1><p>每周更新成功后按地区与学段生成草稿；重复生成保留人工修改，不改动已发布周报。</p></div>
+      <div class="admin-heading-actions">
+        <el-date-picker v-model="generateRange" type="daterange" value-format="YYYY-MM-DD" :clearable="false" start-placeholder="开始日期" end-placeholder="结束日期" style="width:260px"></el-date-picker>
+        <el-button type="primary" :loading="generating" :disabled="!generateRange || generateRange.length !== 2 || bulkDeleting" @click="generateReports">生成所选周草稿</el-button>
+        <span class="generation-note">按覆盖的自然周逐期生成，最多 53 周</span>
+      </div>
+    </div>
+
+    <section class="work-card" aria-label="周报列表">
+      <div class="filters">
+        <el-date-picker v-model="weekStart" type="date" value-format="YYYY-MM-DD" placeholder="选择所属周" :clearable="false" style="width:170px" @change="changeWeek"></el-date-picker>
+        <el-select v-model="status" placeholder="全部状态" clearable style="width:130px" @change="loadReports">
+          <el-option label="全部状态" value=""></el-option>
+          <el-option label="草稿" value="draft"></el-option>
+          <el-option label="已发布" value="published"></el-option>
+        </el-select>
+        <el-button :loading="loading" @click="loadReports">刷新</el-button>
+        <el-button v-if="selectedReports.length" type="danger" plain :loading="bulkDeleting" @click="deleteSelected">批量删除（{{ selectedReports.length }}）</el-button>
+        <span class="filter-note">所属周从周一开始 · 选择任意日期会定位到该周 · 共 {{ reports.length }} 份</span>
+      </div>
+      <el-table ref="weeklyTable" :data="reports" v-loading="loading" row-key="id" style="width:100%" @selection-change="selectedReports = $event">
+        <el-table-column type="selection" width="42" :selectable="canDelete"></el-table-column>
+        <el-table-column label="地区周报" min-width="300">
+          <template #default="scope"><div class="report-cell"><strong>{{ scope.row.title || '（未填写标题）' }}</strong><small>#{{ scope.row.id }} · 来源：{{ scope.row.source_district }} · {{ stageLabel(scope.row.stage) }} · {{ scope.row.period_label || '未填写周期' }}</small></div></template>
+        </el-table-column>
+        <el-table-column label="展示地区" width="120"><template #default="scope">{{ scope.row.district_name || '—' }}</template></el-table-column>
+        <el-table-column label="学段" width="80"><template #default="scope"><el-tag size="small" effect="plain">{{ stageLabel(scope.row.stage) }}</el-tag></template></el-table-column>
+        <el-table-column label="状态" width="90"><template #default="scope"><el-tag size="small" :type="scope.row.status === 'published' ? 'success' : 'info'">{{ statusLabel(scope.row.status) }}</el-tag></template></el-table-column>
+        <el-table-column label="首次发布" width="150"><template #default="scope"><span class="muted">{{ fmt(scope.row.first_published_at) }}</span></template></el-table-column>
+        <el-table-column label="最后保存" width="150"><template #default="scope"><span class="muted">{{ fmt(scope.row.updated_at) }}</span></template></el-table-column>
+        <el-table-column label="操作" width="320" fixed="right">
+          <template #default="scope"><div class="action-group">
+            <el-button size="small" type="primary" :loading="openingId === scope.row.id" @click="openReport(scope.row.id)">编辑</el-button>
+            <el-button v-if="canDelete(scope.row)" size="small" type="danger" plain :loading="deletingId === scope.row.id" @click="deleteReport(scope.row)">删除</el-button>
+            <a class="table-link" :href="previewUrl(scope.row.id)" target="_blank" rel="noopener">预览 ↗</a>
+            <a v-if="scope.row.status === 'published'" class="table-link" :href="'/weekly/' + scope.row.id" target="_blank" rel="noopener">公开页 ↗</a>
+          </div></template>
+        </el-table-column>
+        <template #empty><el-empty description="当前周次和状态下没有周报"></el-empty></template>
+      </el-table>
+    </section>
+  </main>
+
+  <el-dialog v-model="resultVisible" title="草稿生成结果" width="min(720px, 92vw)" align-center>
+    <template v-if="generationWeeks.length">
+      <section v-for="result in generationWeeks" :key="result.week_start" class="week-result">
+        <div class="result-meta"><span>所属周 {{ result.week_start }}</span><span>更新运行 #{{ result.source_run_id }}</span></div>
+        <div class="result-stats">
+          <div><strong>{{ result.created_reports }}</strong><span>新建报告</span></div>
+          <div><strong>{{ result.updated_reports }}</strong><span>更新报告</span></div>
+          <div><strong>{{ result.added_links }}</strong><span>新增链接</span></div>
+          <div><strong>{{ result.removed_links }}</strong><span>系统移除</span></div>
+          <div><strong>{{ result.preserved_exclusions }}</strong><span>保留剔除</span></div>
+        </div>
+        <div class="skipped-block">
+          <h2>跳过项 <span>{{ (result.skipped || []).length }}</span></h2>
+          <el-table v-if="result.skipped && result.skipped.length" :data="result.skipped" max-height="220" size="small">
+            <el-table-column prop="change_id" label="变化记录 ID" width="130"></el-table-column>
+            <el-table-column prop="reason" label="跳过原因" min-width="280"></el-table-column>
+          </el-table>
+          <p v-else class="muted">没有因主数据或 URL 异常而跳过的记录。</p>
+        </div>
+      </section>
+    </template>
+    <template #footer><el-button type="primary" @click="resultVisible=false">完成</el-button></template>
+  </el-dialog>
+
+  <el-drawer v-model="editorVisible" class="editor-drawer" size="min(1120px, 96vw)" :close-on-click-modal="false" :before-close="beforeClose" destroy-on-close>
+    <template #header><div class="editor-title"><strong>{{ editor.id ? `编辑${stageLabel(editor.stage)}周报 #${editor.id}` : '地区周报' }}</strong><el-tag v-if="editor.id" :type="editor.status === 'published' ? 'success' : 'info'">{{ statusLabel(editor.status) }}</el-tag></div></template>
+    <el-alert v-if="editor.status === 'published'" class="editor-alert" type="success" :closable="false" title="这份周报已公开" description="保存修改会立即更新公开页面；需要重新生成时，请先撤回为草稿。"></el-alert>
+    <el-alert v-else class="editor-alert" type="info" :closable="false" title="草稿尚未公开" description="预览使用最近一次保存的内容；公开页面只显示已发布周报。"></el-alert>
+
+    <section class="form-section">
+      <div class="section-heading"><div><h2>本期信息</h2><p>展示文字可修改，不改变内部所属周、来源地区与学段。</p></div><a class="preview-link" :href="previewUrl(editor.id)" target="_blank" rel="noopener">打开{{ stageLabel(editor.stage) }}预览 ↗</a></div>
+      <div class="form-grid">
+        <div class="wide"><label class="field-label" for="weekly-title">标题 *</label><el-input id="weekly-title" v-model="editor.title" maxlength="160" show-word-limit placeholder="地区＋学段＋周期＋新收录说明"></el-input></div>
+        <div><label class="field-label" for="weekly-period">周期展示 *</label><el-input id="weekly-period" v-model="editor.period_label" maxlength="80" show-word-limit placeholder="例如：2026年11月23日至11月29日"></el-input></div>
+        <div><label class="field-label" for="weekly-district">地区展示 *</label><el-input id="weekly-district" v-model="editor.district_name" maxlength="50" show-word-limit></el-input></div>
+      </div>
+      <div class="source-meta">所属周 {{ editor.week_start }} · 来源地区 {{ editor.source_district }} · 学段 {{ stageLabel(editor.stage) }} · 最近生成 {{ fmt(editor.generated_at) }}</div>
+    </section>
+
+    <section class="form-section schools-section">
+      <div class="section-heading"><div><h2>学校与申请入口</h2><p>校名和链接名称保留为可编辑快照；剔除或系统移除的入口不会公开。</p></div><span class="visible-count">公开可见 {{ visibleLinkCount }} 条</span></div>
+      <div v-for="school in editor.schools" :key="school.id" class="school-editor">
+        <div class="school-editor-heading">
+          <el-tag size="small" effect="plain">{{ stageLabel(school.stage) }}</el-tag>
+          <el-input v-model="school.school_name" maxlength="255" placeholder="学校名称 *" aria-label="学校名称"></el-input>
+          <span class="school-order">排序 {{ school.sort_order }}</span>
+        </div>
+        <div v-for="link in school.links" :key="link.id" class="link-editor" :class="{ inactive: link.is_excluded || !link.source_present }">
+          <div class="link-status-row">
+            <div class="link-flags">
+              <el-tag v-if="!link.source_present" size="small" type="info">源链接已移除</el-tag>
+              <el-tag v-if="link.is_excluded" size="small" type="warning">人工已剔除</el-tag>
+              <el-tag v-if="link.source_present && !link.is_excluded" size="small" type="success" effect="plain">将公开展示</el-tag>
+              <span class="detected-at">首次收录 {{ fmt(link.detected_at) }}</span>
+            </div>
+            <a :href="link.url" target="_blank" rel="noopener noreferrer">打开来源 ↗</a>
+          </div>
+          <div class="link-edit-row">
+            <el-input v-model="link.link_name" maxlength="200" show-word-limit :disabled="!link.source_present" placeholder="链接名称" :aria-label="'链接名称：' + link.url"></el-input>
+            <el-button v-if="link.is_excluded" size="small" @click="link.is_excluded=false">恢复收录</el-button>
+            <el-button v-else-if="link.source_present" size="small" type="danger" plain @click="link.is_excluded=true">剔除</el-button>
+          </div>
+        </div>
+      </div>
+      <el-empty v-if="!editor.schools.length" description="这份报告还没有学校或链接"></el-empty>
+    </section>
+
+    <div class="editor-actions">
+      <span class="dirty-note" v-if="dirty">有尚未保存的修改</span><span class="editor-note" v-else>预览与公开页使用最近保存的内容</span>
+      <span class="spacer"></span>
+      <el-button v-if="canDelete(editor)" type="danger" plain :disabled="saving || publishing || withdrawing" :loading="deletingId === editor.id" @click="deleteReport(editor)">删除草稿</el-button>
+      <el-button :disabled="saving || publishing || withdrawing || deletingId !== null" @click="closeEditor">关闭</el-button>
+      <el-button v-if="editor.status === 'published'" type="warning" plain :disabled="saving || publishing" :loading="withdrawing" @click="withdrawReport">撤回为草稿</el-button>
+      <el-button :disabled="saving || publishing || withdrawing" :loading="saving" @click="saveContent">{{ editor.status === 'published' ? '保存并公开' : '保存草稿' }}</el-button>
+      <el-button v-if="editor.status === 'draft'" type="primary" :disabled="saving || withdrawing" :loading="publishing" @click="publishReport">发布周报</el-button>
+    </div>
+  </el-drawer>
+  <auth-modal></auth-modal>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2/dist/index.full.min.js"></script>
+<script src="/static/js/auth.js"></script>
+<script>
+(function () {
+  const { createApp, ref, computed, watch, nextTick, onMounted, onBeforeUnmount } = Vue;
+  const app = createApp({
+    setup() {
+      const auth = SchoolAuth.state;
+      const permissionError = ref('');
+      const reports = ref([]);
+      const loading = ref(false);
+      const generating = ref(false);
+      const weekStart = ref(currentWeekHK());
+      const generateRange = ref(currentWeekRange());
+      const weeklyTable = ref(null);
+      const selectedReports = ref([]);
+      const status = ref('');
+      const generationResult = ref(null);
+      const resultVisible = ref(false);
+      const editorVisible = ref(false);
+      const editor = ref(blankEditor());
+      const editorReady = ref(false);
+      const dirty = ref(false);
+      const openingId = ref(null);
+      const saving = ref(false);
+      const publishing = ref(false);
+      const withdrawing = ref(false);
+      const deletingId = ref(null);
+      const bulkDeleting = ref(false);
+      let loadSequence = 0;
+
+      function blankEditor() {
+        return { id: null, title: '', period_label: '', district_name: '', stage: '', schools: [], status: 'draft', updated_at: null };
+      }
+      function currentWeekHK() {
+        const date = new Date(Date.now() + 8 * 3600 * 1000);
+        date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+        return date.toISOString().slice(0, 10);
+      }
+      function currentWeekRange() {
+        const start = currentWeekHK();
+        const date = new Date(start + 'T00:00:00Z');
+        date.setUTCDate(date.getUTCDate() + 6);
+        return [start, date.toISOString().slice(0, 10)];
+      }
+      function normalizeWeek(value) {
+        if (!value) return currentWeekHK();
+        const date = new Date(value + 'T00:00:00Z');
+        date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+        return date.toISOString().slice(0, 10);
+      }
+      function changeWeek(value) {
+        weekStart.value = normalizeWeek(value);
+        loadReports();
+      }
+      function fmt(value) { return value ? String(value).replace('T', ' ').slice(0, 16) : '—'; }
+      function statusLabel(value) { return ({ draft: '草稿', published: '已发布' })[value] || value || '草稿'; }
+      function stageLabel(value) { return value === 'secondary' ? '中学' : value === 'primary' ? '小学' : value || '未标注'; }
+      function previewUrl(id) { return '/ui/admin/weekly/' + id + '/preview'; }
+      function canDelete(report) { return report.status === 'draft' && !report.first_published_at; }
+      const visibleLinkCount = computed(() => (editor.value.schools || []).reduce((total, school) =>
+        total + (school.links || []).filter(link => link.source_present && !link.is_excluded).length, 0));
+      const generationWeeks = computed(() => {
+        if (!generationResult.value) return [];
+        return generationResult.value.items || [generationResult.value];
+      });
+
+      function handleError(error) {
+        if (error.status === 401) return;
+        if (error.status === 403) {
+          permissionError.value = error.message;
+          return;
+        }
+        if (error.status === 409) {
+          ElementPlus.ElMessage.error({ message: '内容已被其他操作更新，请刷新列表并重新打开报告后再试。', duration: 7000 });
+          return;
+        }
+        ElementPlus.ElMessage.error(error.message || '操作失败，请稍后再试');
+      }
+      async function loadReports() {
+        if (!auth.user) return;
+        selectedReports.value = [];
+        weeklyTable.value?.clearSelection();
+        const sequence = ++loadSequence;
+        loading.value = true;
+        permissionError.value = '';
+        try {
+          const params = new URLSearchParams();
+          if (weekStart.value) params.set('week_start', weekStart.value);
+          if (status.value) params.set('status', status.value);
+          const data = await SchoolAuth.api('/api/v1/admin/weekly?' + params.toString());
+          if (sequence === loadSequence) reports.value = (data && data.items) || [];
+        } catch (error) {
+          if (sequence === loadSequence) handleError(error);
+        } finally {
+          if (sequence === loadSequence) loading.value = false;
+        }
+      }
+      async function generateReports() {
+        if (!generateRange.value || generateRange.value.length !== 2) return;
+        generating.value = true;
+        try {
+          const data = await SchoolAuth.api('/api/v1/admin/weekly/generate', {
+            method: 'POST',
+            body: { start_date: generateRange.value[0], end_date: generateRange.value[1] }
+          });
+          generationResult.value = data;
+          resultVisible.value = true;
+          const items = data.items || [data];
+          if (items.length) weekStart.value = items[items.length - 1].week_start;
+          await loadReports();
+        } catch (error) {
+          if (error.status === 409) ElementPlus.ElMessage.error(error.message || '所选周次尚未成功完成更新');
+          else handleError(error);
+          await loadReports();
+        }
+        finally { generating.value = false; }
+      }
+      function setEditor(data) {
+        editorReady.value = false;
+        editor.value = Object.assign(blankEditor(), data, {
+          schools: (data.schools || []).map(school => Object.assign({}, school, {
+            links: (school.links || []).map(link => Object.assign({}, link))
+          }))
+        });
+        dirty.value = false;
+        nextTick(() => { editorReady.value = true; });
+      }
+      async function openReport(id) {
+        openingId.value = id;
+        try {
+          const data = await SchoolAuth.api('/api/v1/admin/weekly/' + id);
+          setEditor(data);
+          editorVisible.value = true;
+        } catch (error) { handleError(error); }
+        finally { openingId.value = null; }
+      }
+      function editorPayload() {
+        return {
+          updated_at: editor.value.updated_at,
+          title: editor.value.title,
+          period_label: editor.value.period_label,
+          district_name: editor.value.district_name,
+          schools: (editor.value.schools || []).map(school => ({
+            id: school.id,
+            school_name: school.school_name,
+            links: (school.links || []).map(link => ({ id: link.id, link_name: link.link_name, is_excluded: !!link.is_excluded }))
+          }))
+        };
+      }
+      function validateForPublish() {
+        if (!editor.value.title.trim() || !editor.value.period_label.trim() || !editor.value.district_name.trim()) {
+          ElementPlus.ElMessage.warning('发布前请填写标题、周期和地区');
+          return false;
+        }
+        if ((editor.value.schools || []).some(school => !school.school_name.trim())) {
+          ElementPlus.ElMessage.warning('学校名称不能为空');
+          return false;
+        }
+        const visibleLinks = (editor.value.schools || []).flatMap(school => school.links || []).filter(link => link.source_present && !link.is_excluded);
+        if (!visibleLinks.length) {
+          ElementPlus.ElMessage.warning('至少需要一条公开展示的链接，不能发布空清单');
+          return false;
+        }
+        if (visibleLinks.some(link => !link.link_name.trim())) {
+          ElementPlus.ElMessage.warning('公开展示的链接名称不能为空');
+          return false;
+        }
+        return true;
+      }
+      async function persist() {
+        if (editor.value.status === 'published' && !validateForPublish()) return null;
+        saving.value = true;
+        try {
+          const data = await SchoolAuth.api('/api/v1/admin/weekly/' + editor.value.id, { method: 'PUT', body: editorPayload() });
+          setEditor(data);
+          loadReports();
+          return data;
+        } catch (error) { handleError(error); return null; }
+        finally { saving.value = false; }
+      }
+      async function saveContent() {
+        if (editor.value.status === 'published') {
+          try {
+            await ElementPlus.ElMessageBox.confirm('保存后公开列表与详情会立即更新，确认继续？', '保存并公开', { type: 'warning', confirmButtonText: '保存并公开', cancelButtonText: '取消' });
+          } catch (error) { return; }
+        }
+        const data = await persist();
+        if (data) ElementPlus.ElMessage.success(data.status === 'published' ? '已保存并公开' : '草稿已保存');
+      }
+      async function publishReport() {
+        if (!validateForPublish()) return;
+        try {
+          await ElementPlus.ElMessageBox.confirm('发布后，公众可以在周报列表和详情页查看这份内容。', '发布周报', { type: 'warning', confirmButtonText: '确认发布', cancelButtonText: '取消' });
+        } catch (error) { return; }
+        if (dirty.value) {
+          const saved = await persist();
+          if (!saved) return;
+        }
+        publishing.value = true;
+        try {
+          const data = await SchoolAuth.api('/api/v1/admin/weekly/' + editor.value.id + '/publish', { method: 'POST', body: { updated_at: editor.value.updated_at } });
+          setEditor(data);
+          loadReports();
+          ElementPlus.ElMessage.success('周报已发布');
+        } catch (error) { handleError(error); }
+        finally { publishing.value = false; }
+      }
+      async function withdrawReport() {
+        if (dirty.value) {
+          ElementPlus.ElMessage.warning('请先保存修改，再撤回为草稿');
+          return;
+        }
+        try {
+          await ElementPlus.ElMessageBox.confirm('撤回后公开页面立即不可见，内容保留为草稿。确认撤回？', '撤回为草稿', { type: 'warning', confirmButtonText: '确认撤回', cancelButtonText: '取消' });
+        } catch (error) { return; }
+        withdrawing.value = true;
+        try {
+          const data = await SchoolAuth.api('/api/v1/admin/weekly/' + editor.value.id + '/withdraw', { method: 'POST', body: { updated_at: editor.value.updated_at } });
+          setEditor(data);
+          loadReports();
+          ElementPlus.ElMessage.success('已撤回为草稿');
+        } catch (error) { handleError(error); }
+        finally { withdrawing.value = false; }
+      }
+      async function deleteReport(report) {
+        if (!canDelete(report)) return;
+        try {
+          await ElementPlus.ElMessageBox.confirm('删除会移除这份未发布草稿及其编辑内容；本周再次生成时，符合条件的链接仍会重新进入草稿。确认删除？', '删除草稿', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' });
+        } catch (error) { return; }
+        deletingId.value = report.id;
+        try {
+          await SchoolAuth.api('/api/v1/admin/weekly/' + report.id, { method: 'DELETE', body: { updated_at: report.updated_at } });
+          if (editor.value.id === report.id) {
+            dirty.value = false;
+            editorReady.value = false;
+            editorVisible.value = false;
+          }
+          ElementPlus.ElMessage.success('草稿已删除');
+          await loadReports();
+        } catch (error) { handleError(error); }
+        finally { deletingId.value = null; }
+      }
+      async function deleteSelected() {
+        const selected = selectedReports.value.filter(canDelete);
+        if (!selected.length) return;
+        try {
+          await ElementPlus.ElMessageBox.confirm(`将删除所选 ${selected.length} 份未发布草稿及其编辑内容；后续仍可按周重新生成。确认批量删除？`, '批量删除草稿', { type: 'warning', confirmButtonText: '确认批量删除', cancelButtonText: '取消' });
+        } catch (error) { return; }
+        bulkDeleting.value = true;
+        try {
+          await SchoolAuth.api('/api/v1/admin/weekly', {
+            method: 'DELETE',
+            body: { items: selected.map(report => ({ id: report.id, updated_at: report.updated_at })) }
+          });
+          ElementPlus.ElMessage.success(`已删除 ${selected.length} 份草稿`);
+          selectedReports.value = [];
+          weeklyTable.value?.clearSelection();
+          await loadReports();
+        } catch (error) { handleError(error); }
+        finally { bulkDeleting.value = false; }
+      }
+      function finishClose(done) {
+        dirty.value = false;
+        editorReady.value = false;
+        done();
+      }
+      function beforeClose(done) {
+        if (saving.value || publishing.value || withdrawing.value) {
+          ElementPlus.ElMessage.warning('正在保存或更新发布状态，请等待完成');
+          return;
+        }
+        if (!dirty.value) { finishClose(done); return; }
+        ElementPlus.ElMessageBox.confirm('有尚未保存的修改，确定关闭？', '关闭编辑器', { type: 'warning', confirmButtonText: '放弃修改并关闭', cancelButtonText: '继续编辑' }).then(() => finishClose(done)).catch(() => {});
+      }
+      function closeEditor() { beforeClose(() => { editorVisible.value = false; }); }
+      async function logout() {
+        if (dirty.value) {
+          ElementPlus.ElMessage.warning('请先保存或放弃编辑器中的修改，再退出登录');
+          return;
+        }
+        await SchoolAuth.logout();
+      }
+      function onBeforeUnload(event) {
+        if (!dirty.value) return;
+        event.preventDefault();
+        event.returnValue = '';
+      }
+      watch(editor, () => { if (editorReady.value) dirty.value = true; }, { deep: true });
+      watch(() => auth.user, (user, previous) => {
+        if (user && user !== previous) loadReports();
+        if (!user) {
+          reports.value = [];
+          selectedReports.value = [];
+          weeklyTable.value?.clearSelection();
+          permissionError.value = '';
+          dirty.value = false;
+          editorReady.value = false;
+          editorVisible.value = false;
+        }
+      });
+      onMounted(async () => {
+        window.addEventListener('beforeunload', onBeforeUnload);
+        await SchoolAuth.init();
+        if (auth.user && !reports.value.length && !loading.value) loadReports();
+      });
+      onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload));
+
+      return {
+        auth, SchoolAuth, permissionError, reports, loading, generating, weekStart, generateRange, status,
+        weeklyTable, selectedReports, bulkDeleting, generationResult, generationWeeks, resultVisible,
+        editorVisible, editor, dirty, openingId, saving, publishing, withdrawing, deletingId,
+        visibleLinkCount, fmt, statusLabel, stageLabel, previewUrl, canDelete, changeWeek, loadReports, generateReports,
+        openReport, saveContent, publishReport, withdrawReport, deleteReport, deleteSelected, beforeClose, closeEditor, logout
+      };
+    }
+  });
+  app.component('auth-modal', SchoolAuth.AuthModal);
+  app.use(ElementPlus);
+  app.mount('#app');
+})();
+</script>
+</body>
+</html>

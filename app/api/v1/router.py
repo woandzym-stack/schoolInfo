@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import admin_updates, auth, schools, stats, subscriptions, updates
+from app.api.v1.endpoints import admin_updates, admin_weekly, auth, schools, stats, subscriptions, updates, weekly
 from app.core.config import settings
 
 api_router = APIRouter()
@@ -13,9 +13,12 @@ api_router.include_router(subscriptions.router, prefix="/subscriptions", tags=["
 
 api_router.include_router(stats.router, prefix="/stats", tags=["stats"])
 
-api_router.include_router(updates.router, prefix="/updates", tags=["updates"])
+api_router.include_router(weekly.router, prefix="/weekly", tags=["weekly"])
 
-api_router.include_router(admin_updates.router, prefix="/admin", tags=["admin-updates"])
+api_router.include_router(updates.router, prefix="/updates", tags=["retired-updates"])
+
+api_router.include_router(admin_weekly.router, prefix="/admin", tags=["admin-weekly"])
+api_router.include_router(admin_updates.router, prefix="/admin", tags=["retired-admin-updates"])
 
 
 if settings.RUN_MODE in ("local"):

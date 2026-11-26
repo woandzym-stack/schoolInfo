@@ -8,7 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
 from app.core.db import get_async_db
-from app.services import admission_update_service
+from app.services import weekly_report_service
 
 seo_router = APIRouter(tags=["SEO"])
 
@@ -28,8 +28,8 @@ async def robots_txt() -> PlainTextResponse:
 
 @seo_router.get("/sitemap.xml", include_in_schema=False)
 async def sitemap_xml(db: Annotated[AsyncSession, Depends(get_async_db)]) -> Response:
-    """每次读取公开快讯；数据库失败时由全局异常处理器返回 500，而非空 sitemap。"""
-    updates = await admission_update_service.list_public_sitemap_updates(db)
+    """每次读取公开周报；数据库失败时由全局异常处理器返回 500，而非空 sitemap。"""
+    reports = await weekly_report_service.list_public_sitemap_reports(db)
     root = ElementTree.Element(f"{{{SITEMAP_NAMESPACE}}}urlset")
 
     def add_url(path: str, lastmod: str | None = None) -> None:
@@ -39,9 +39,9 @@ async def sitemap_xml(db: Annotated[AsyncSession, Depends(get_async_db)]) -> Res
             ElementTree.SubElement(node, f"{{{SITEMAP_NAMESPACE}}}lastmod").text = lastmod
 
     add_url("/")
-    if updates:
-        add_url("/updates")
-        for update in updates:
-            add_url(f"/updates/{update['id']}", update["lastmod"])
+    if reports:
+        add_url("/weekly")
+        for report in reports:
+            add_url(f"/weekly/{report['id']}", report["lastmod"])
     content = ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
     return Response(content=content, media_type="application/xml")

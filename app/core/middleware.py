@@ -18,9 +18,7 @@ class LogMiddleware:
         self.MAX_LOG_SIZE = 10 * 1024 * 1024  # 10MB
         # 改为前缀匹配，忽略所有 AI 相关接口的 Body 日志，避免大量文本/文件数据污染日志
         # 路由前缀与 router.py 保持一致，核心网关 + 本地调试接口
-        self.IGNORE_BODY_PREFIXES = (
-            "/api/v1/admin/",
-        )
+        self.IGNORE_BODY_PREFIXES = ("/api/v1/admin/",)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         # 1. 只处理 HTTP 请求
@@ -28,20 +26,21 @@ class LogMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # 2. 提取或生成 Request ID 
+        # 2. 提取或生成 Request ID
         # 优先读取调用方传来的 x-trace-id，让日志中间件和业务层的 trace_id 完全统一
         headers = MutableHeaders(scope=scope)
         x_trace_id = headers.get("x-trace-id")
         request_id = x_trace_id if x_trace_id else str(uuid.uuid4())[:8]
-        
+
         # 3. 预处理 Body (核心逻辑)
         # 我们需要先读取 Body，然后创建一个新的 receive 函数传给后续应用
         body_bytes = b""
-        
+
         # 定义一个新的 receive 函数，用于后续 App 读取
         # 使用闭包来缓存已读取的 body
         receive_called = False
         original_receive = receive
+
         async def wrapped_receive():
             nonlocal body_bytes, receive_called
             if not receive_called:
@@ -70,7 +69,7 @@ class LogMiddleware:
                     message = await receive()
                     body_bytes += message.get("body", b"")
                     more_body = message.get("more_body", False)
-                
+
                 # 此时 body_bytes 已经是完整数据了
                 # 我们将 receive 替换为 wrapped_receive，后续 App 读到的就是内存里的这份
                 receive = wrapped_receive
@@ -85,6 +84,7 @@ class LogMiddleware:
             self._log_request(scope, headers, body_bytes)
 
             status_code = 500
+
             # 5. 定义 Send 包装器 (用于拦截响应状态码)
             async def wrapped_send(message):
                 nonlocal status_code
@@ -93,7 +93,10 @@ class LogMiddleware:
                     # 注入 Header
                     headers = MutableHeaders(scope=message)
                     headers["X-Request-ID"] = request_id
-                
+                    if path.startswith(("/api/v1/admin/", "/ui/admin/")):
+                        headers["X-Robots-Tag"] = "noindex, nofollow"
+                        headers["Cache-Control"] = "private, no-store"
+
                 await send(message)
 
             # 6. 执行后续应用
@@ -117,7 +120,7 @@ class LogMiddleware:
             log_content = f"{method} {path} | IP: {client_ip}"
             if query_string:
                 log_content += f" | Query: {query_string}"
-            
+
             if body_bytes:
                 try:
                     # 尝试解析 JSON
@@ -129,12 +132,12 @@ class LogMiddleware:
                         for field in list(body_json):
                             if any(w in field.lower() for w in SENSITIVE_WORDS):
                                 body_json[field] = "******"
-                            
+
                         log_content += f" | Body: {json.dumps(body_json, ensure_ascii=False)}"
                 except (ValueError, TypeError, AttributeError):
                     # 解析失败或者是 Form，直接打印前200字符
                     log_content += f" | Body: {body_bytes.decode('utf-8')[:200]}"
-            
+
             logger.info(f"收到请求: {log_content}")
         except Exception as e:
             logger.error(f"日志格式化错误: {e}")

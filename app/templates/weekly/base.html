@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title }}</title>
+  <meta name="description" content="{{ description or '香港学校插班申请动态与官方入口。' }}">
+  <meta name="robots" content="{% block robots_content %}{{ robots or 'index,follow' }}{% endblock %}">
+  {% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:site_name" content="香港插班">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ description or '香港学校插班申请动态与官方入口。' }}">
+  {% if canonical %}<meta property="og:url" content="{{ canonical }}">{% endif %}
+  <meta property="og:locale" content="zh_CN">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link href="/static/fonts/fonts.css" rel="stylesheet">
+  <link href="/static/weekly.css" rel="stylesheet">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <a class="brand" href="/">
+        <span class="brand-seal" aria-hidden="true">插</span>
+        <span><span class="brand-name">香港插班</span><span class="brand-sub">学校名录 · 插班动态 · 官方入口</span></span>
+      </a>
+      <nav class="site-nav" aria-label="网站导航">
+        <a href="/">学校名录</a>
+        <a href="/weekly" class="active nav-weekly" aria-current="page">插班动态</a>
+        <a href="/ui/subscriptions">我的收藏</a>
+      </nav>
+    </div>
+  </header>
+  {% block content %}{% endblock %}
+  <footer class="site-footer"><div class="container">申请安排以学校最新公告为准；本站仅记录首次收录的申请入口。</div></footer>
+</body>
+</html>

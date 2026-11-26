@@ -1,0 +1,43 @@
+{% extends "weekly/base.html" %}
+{% block og_type %}article{% endblock %}
+{% block head %}
+<script type="application/ld+json">{{ json_ld|tojson }}</script>
+{% endblock %}
+{% block content %}
+<main class="page-main detail-page">
+  <div class="container">
+    <nav class="breadcrumbs" aria-label="面包屑"><a href="/">首页</a><span aria-hidden="true">/</span><a href="/weekly">插班动态</a><span aria-hidden="true">/</span><span>{{ report.district_name }} · {{ report.stage_label }}</span></nav>
+    <article class="weekly-report">
+      <header class="detail-header">
+        <div class="card-flags"><span class="badge">{{ report.district_name }}</span><span class="badge">{{ report.stage_label }}</span><span class="period-badge">{{ report.period_label }}</span></div>
+        <h1>{{ report.title }}</h1>
+        <div class="detail-meta"><span>地区：{{ report.district_name }}</span><span>学段：{{ report.stage_label }}</span><span>周期：{{ report.period_label }}</span></div>
+      </header>
+      <aside class="collection-notice" aria-label="阅读说明">
+        <strong>阅读说明</strong>
+        <p>本页按本站首次收录时间整理，仅表示本周发现了这些申请入口，不代表学校当前正在接受申请。具体年级、日期及递交安排请以学校官方页面为准。</p>
+      </aside>
+      {% if report.schools %}
+      <section class="stage-section" aria-labelledby="stage-{{ report.stage }}">
+        <div class="stage-heading"><h2 id="stage-{{ report.stage }}">{{ report.stage_label }}</h2><span>{{ report.schools|length }} 所学校</span></div>
+        <div class="school-list">
+          {% for school in report.schools %}
+          <section class="school-item">
+            <h3>{{ school.name }}</h3>
+            <ul class="application-links">
+              {% for link in school.links %}
+              <li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer"><span>{{ link.name }}</span><span class="link-arrow" aria-hidden="true">↗</span><span class="sr-only">（新窗口打开学校官方页面）</span></a></li>
+              {% endfor %}
+            </ul>
+          </section>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+      <footer class="detail-footnote">
+        {% if report.first_published_at %}<span>首次发布 {{ report.first_published_at|hk_datetime }}</span>{% endif %}{% if report.content_modified_at %}<span>内容最后修改 {{ report.content_modified_at|hk_datetime }}</span>{% endif %}<span>整理：香港插班编辑组</span>
+      </footer>
+    </article>
+  </div>
+</main>
+{% endblock %}

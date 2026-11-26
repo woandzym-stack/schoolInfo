@@ -10,7 +10,8 @@ from loguru import logger
 
 from app.api.v1.endpoints.seo import seo_router
 from app.api.v1.endpoints.ui import ui_router
-from app.api.v1.endpoints.update_pages import page_router
+from app.api.v1.endpoints.update_pages import legacy_updates_gone, page_router
+from app.api.v1.endpoints.weekly_pages import page_router as weekly_page_router
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
@@ -66,6 +67,7 @@ app.add_middleware(LogMiddleware)
 # ✅ 注册全局异常处理 (建议放在中间件之后，路由之前)
 register_exception_handlers(app)
 
+
 # SEO：规范地址为 /，/static/schools.html 是同一份名录的重复入口，301 到 /。
 # 必须在 StaticFiles 挂载之前注册，否则 /static/* 会被挂载直接接管，重定向不生效。
 @app.get("/static/schools.html", include_in_schema=False)
@@ -76,6 +78,21 @@ async def redirect_static_schools(request: Request):
     return RedirectResponse(url=target, status_code=301)
 
 
+# 旧管理静态文件也必须退役；StaticFiles 挂载会接管未提前注册的 /static/* 路径。
+@app.get("/static/update_admin.html", include_in_schema=False)
+async def retired_update_admin_static(request: Request):
+    return legacy_updates_gone(request)
+
+
+@app.get("/static/weekly_admin.html", include_in_schema=False)
+async def redirect_weekly_admin_static():
+    return RedirectResponse(
+        url="/ui/admin/weekly",
+        status_code=301,
+        headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"},
+    )
+
+
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 # 注册路由
@@ -84,6 +101,7 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 app.include_router(seo_router)
 
 app.include_router(page_router)
+app.include_router(weekly_page_router)
 
 app.include_router(ui_router, prefix="/ui", tags=["UI"])
 

@@ -8,6 +8,9 @@ from .admission_updates import AdmissionUpdates
 from .schools import Schools
 from .subscriptions import Subscriptions
 from .users import Users
+from .weekly_report_links import WeeklyReportLinks
+from .weekly_report_schools import WeeklyReportSchools
+from .weekly_reports import WeeklyReports
 from .weekly_run_log import WeeklyRunLog
 from .weekly_step_log import WeeklyStepLog
 
@@ -22,6 +25,9 @@ __all__ = [
     "Schools",
     "Subscriptions",
     "Users",
+    "WeeklyReportLinks",
+    "WeeklyReportSchools",
+    "WeeklyReports",
     "WeeklyRunLog",
     "WeeklyStepLog",
 ]

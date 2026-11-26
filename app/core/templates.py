@@ -27,7 +27,20 @@ def update_page_url(page: int, keyword: str = "", stage: str = "", filters: dict
     return f"/updates?{query}" if query else "/updates"
 
 
+def weekly_page_url(page: int, filters: dict[str, str] | None = None) -> str:
+    params: dict[str, str | int] = {}
+    for key in ("start_date", "end_date", "all_time", "district", "stage"):
+        value = (filters or {}).get(key, "")
+        if value:
+            params[key] = value
+    if page > 1:
+        params["page"] = page
+    query = urlencode(params)
+    return f"/weekly?{query}" if query else "/weekly"
+
+
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
 templates.env.globals["site_base_url"] = settings.SITE_BASE_URL
 templates.env.globals["update_page_url"] = update_page_url
+templates.env.globals["weekly_page_url"] = weekly_page_url
 templates.env.filters["hk_datetime"] = hk_datetime

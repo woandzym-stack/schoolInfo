@@ -465,7 +465,7 @@
 .feature-compact {
   display: grid; grid-template-columns: 180px minmax(0, 1fr) 100px;
   align-items: center; gap: 24px;
-  margin: 22px 0 24px; padding: 16px 22px;
+  margin: 22px 0 32px; padding: 16px 22px;
   border: 1px solid #DFCECB; border-left: 3px solid var(--seal);
   border-radius: 5px; background: var(--card);
 }
@@ -495,7 +495,7 @@
 .brief-more .text-link { color: var(--seal); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 
 /* 查找学校标题行：学段分段控件 + 数据新鲜度 */
-.directory-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+.directory-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 28px 0 14px; flex-wrap: wrap; }
 .directory-title { display: flex; align-items: center; gap: 21px; flex-wrap: wrap; }
 .directory-title h2 { margin: 0; font-family: "Noto Serif TC", serif; font-size: 21px; letter-spacing: 1px; }
 .stage-seg { display: flex; gap: 4px; background: #E8ECF2; padding: 3px; border-radius: 5px; }
@@ -676,9 +676,9 @@
   <nav class="stagebar main-nav">
     <div class="container stagebar-inner main-nav-inner" :class="{ 'logged-in': auth.user }">
       <a class="main-nav-link active" href="/" aria-current="page">学校名录</a>
-      <a class="main-nav-link dynamic" href="/updates" title="查看人工核实的插班动态">插班动态</a>
+      <a class="main-nav-link dynamic" href="/weekly" title="查看按地区整理的插班申请周报">插班动态</a>
       <div class="stagebar-auth" v-if="auth.loaded">
-        <a v-if="auth.user && auth.user.is_admin" class="top-nav-link" href="/ui/admin/updates" title="编辑和发布插班动态">动态管理</a>
+        <a v-if="auth.user && auth.user.is_admin" class="top-nav-link" href="/ui/admin/weekly" title="编辑和发布地区周报">周报管理</a>
         <a v-if="auth.user" class="top-nav-link" href="/ui/subscriptions" title="查看已收藏的学校">我的收藏</a>
         <div class="stagebar-contact-wrap">
           <button type="button" class="top-nav-link top-contact-link" :aria-expanded="showContact"
@@ -711,20 +711,20 @@
   </nav>
 
   <main class="container">
-    <!-- 插班动态：最新 2 条人工核实动态；无公开动态或加载失败时整条隐藏，不影响名录 -->
-    <section class="feature-compact" v-if="updates.length" aria-label="插班动态">
+    <!-- 地区周报：最新发布的 2 期；无公开周报或加载失败时整条隐藏，不影响名录 -->
+    <section class="feature-compact" v-if="weeklyReports.length" aria-label="插班动态">
       <div class="brief-intro">
         <h2>插班动态</h2>
-        <div class="brief-trust">人工核实 · 附官方来源</div>
+        <div class="brief-trust">每周新收录 · 附官方入口</div>
       </div>
       <div class="brief-feed">
-        <a class="story" v-for="u in updates" :key="u.id" :href="'/updates/' + u.id">
-          <span class="tag">{{ u.change_kind_label }}</span>
-          <h3>{{ u.title }}</h3>
-          <time>{{ u.first_published_at ? u.first_published_at.slice(5, 10) : '' }}</time>
+        <a class="story" v-for="report in weeklyReports" :key="report.id" :href="'/weekly/' + report.id">
+          <span class="tag">{{ report.district_name }} · {{ report.stage_label }}</span>
+          <h3>{{ report.period_label }}</h3>
+          <time>{{ report.first_published_at ? report.first_published_at.slice(5, 10) : '' }}</time>
         </a>
       </div>
-      <div class="brief-more"><a class="text-link" href="/updates">全部动态 →</a></div>
+      <div class="brief-more"><a class="text-link" href="/weekly">全部周报 →</a></div>
     </section>
 
     <!-- 错误 -->
@@ -1164,16 +1164,16 @@
       const linkCount = computed(() =>
         schools.value.reduce((n, s) => n + (s.admission_link_count || 0), 0)
       );
-      // 插班动态条：最新 2 条公开动态（首次发布倒序），失败或无数据时整条隐藏
-      const updates = ref([]);
-      async function loadUpdates() {
+      // 地区周报条：最新发布的 2 期（首次发布倒序），失败或无数据时整条隐藏
+      const weeklyReports = ref([]);
+      async function loadWeeklyReports() {
         try {
-          const resp = await fetch('/api/v1/updates?page=1&page_size=2');
+          const resp = await fetch('/api/v1/weekly/latest?limit=2');
           if (!resp.ok) return;
           const body = await resp.json();
           if (body.errCode !== 200 && body.errCode !== 0) return;
-          updates.value = (body.data && body.data.items) || [];
-        } catch (e) { /* 动态条非核心内容，静默降级 */ }
+          weeklyReports.value = (body.data && body.data.items) || [];
+        } catch (e) { /* 周报条非核心内容，静默降级 */ }
       }
       const secondaryCount = computed(() => schools.value.filter(s => s.stage === 'secondary').length);
       const primaryCount = computed(() => schools.value.filter(s => s.stage === 'primary').length);
@@ -1434,7 +1434,7 @@
       onMounted(async () => {
         mq.addEventListener('change', onMq);
         loadUpdatedAt();
-        loadUpdates();
+        loadWeeklyReports();
         try {
           const resp = await fetch('/api/v1/schools');
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -1459,7 +1459,7 @@
 
       return {
         schools, loading, error, keyword, stage, filters, filterDefs, filterOptions,
-        sortedList, pagedList, linkCount, secondaryCount, primaryCount, updates,
+        sortedList, pagedList, linkCount, secondaryCount, primaryCount, weeklyReports,
         hasActiveFilter, clearFilters,
         currentPage, pageSize, onSortChange, bandClass, netLabel, netOptionLabel, optionLabel,
         gradeLabel, isMobile, SearchIcon, updatedAt, updatedAtFull, year,

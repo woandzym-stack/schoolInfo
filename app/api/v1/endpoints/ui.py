@@ -3,6 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 
+from app.api.v1.endpoints.update_pages import legacy_updates_gone
 from app.services.pv_stats import incr_pv
 
 ui_router = APIRouter(tags=["UI"])
@@ -33,13 +34,19 @@ async def serve_subscriptions(request: Request):
     return FileResponse(html_path)
 
 
-@ui_router.get("/admin/updates", summary="插班动态管理", include_in_schema=False)
-async def serve_update_admin():
-    """管理页面只提供静态壳；所有候选和快讯数据均由管理 API 鉴权返回。"""
+@ui_router.get("/admin/updates", summary="旧插班动态管理（已停用）", include_in_schema=False)
+async def retire_update_admin(request: Request):
+    """旧逐校快讯管理已停用，历史数据不再通过此页面编辑。"""
+    return legacy_updates_gone(request)
+
+
+@ui_router.get("/admin/weekly", summary="地区周报管理", include_in_schema=False)
+async def serve_weekly_admin():
+    """管理页面只提供静态壳；周报数据均由管理 API 鉴权返回。"""
     base_dir = Path(__file__).resolve().parent.parent.parent.parent
-    html_path = base_dir / "static" / "update_admin.html"
+    html_path = base_dir / "static" / "weekly_admin.html"
     if not html_path.exists():
-        raise HTTPException(status_code=404, detail="Frontend UI not found. Please check app/static/update_admin.html")
+        raise HTTPException(status_code=404, detail="Frontend UI not found. Please check app/static/weekly_admin.html")
     return FileResponse(html_path, headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"})
 
 
