@@ -711,7 +711,7 @@
   </nav>
 
   <main class="container">
-    <!-- 地区周报：最新发布的 2 期；无公开周报或加载失败时整条隐藏，不影响名录 -->
+    <!-- 地区周报：最新发布的 2 条；无公开周报或加载失败时整条隐藏，不影响名录 -->
     <section class="feature-compact" v-if="weeklyReports.length" aria-label="插班动态">
       <div class="brief-intro">
         <h2>插班动态</h2>
@@ -720,8 +720,8 @@
       <div class="brief-feed">
         <a class="story" v-for="report in weeklyReports" :key="report.id" :href="'/weekly/' + report.id">
           <span class="tag">{{ report.district_name }} · {{ report.stage_label }}</span>
-          <h3>{{ report.period_label }}</h3>
-          <time>{{ report.first_published_at ? report.first_published_at.slice(5, 10) : '' }}</time>
+          <h3 :title="report.title">{{ report.title }}</h3>
+          <time :datetime="report.first_published_at || ''">{{ report.first_published_at ? report.first_published_at.slice(5, 10) : '' }}</time>
         </a>
       </div>
       <div class="brief-more"><a class="text-link" href="/weekly">全部动态 →</a></div>
@@ -1164,7 +1164,7 @@
       const linkCount = computed(() =>
         schools.value.reduce((n, s) => n + (s.admission_link_count || 0), 0)
       );
-      // 地区周报条：最新发布的 2 期（首次发布倒序），失败或无数据时整条隐藏
+      // 地区周报条：最新发布的 2 条（首次发布倒序），失败或无数据时整条隐藏
       const weeklyReports = ref([]);
       async function loadWeeklyReports() {
         try {
