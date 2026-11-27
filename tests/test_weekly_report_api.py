@@ -449,6 +449,8 @@ def test_public_html_index_and_detail(client, monkeypatch):
 
     response = client.get("/weekly/7")
     assert response.status_code == 200
+    assert '<a class="back-to-list" href="/weekly">' in response.text
+    assert "返回动态列表" in response.text
     assert "示例中學" in response.text
     assert "学段：中学" in response.text
     assert "小学" not in response.text

@@ -14,6 +14,13 @@ def hk_datetime(value: str | None) -> str:
     return parsed.strftime("%Y-%m-%d %H:%M")
 
 
+def hk_date(value: str | None) -> str:
+    if not value:
+        return "—"
+    parsed = datetime.fromisoformat(value)
+    return f"{parsed.year}年{parsed.month}月{parsed.day}日"
+
+
 def update_page_url(page: int, keyword: str = "", stage: str = "", filters: dict[str, str] | None = None) -> str:
     params: dict[str, str | int] = {"page": page}
     if keyword:
@@ -44,3 +51,4 @@ templates.env.globals["site_base_url"] = settings.SITE_BASE_URL
 templates.env.globals["update_page_url"] = update_page_url
 templates.env.globals["weekly_page_url"] = weekly_page_url
 templates.env.filters["hk_datetime"] = hk_datetime
+templates.env.filters["hk_date"] = hk_date

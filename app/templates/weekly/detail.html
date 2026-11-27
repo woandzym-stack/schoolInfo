@@ -7,6 +7,7 @@
 <main class="page-main detail-page">
   <div class="container">
     <nav class="breadcrumbs" aria-label="面包屑"><a href="/">首页</a><span aria-hidden="true">/</span><a href="/weekly">插班动态</a><span aria-hidden="true">/</span><span>{{ report.district_name }} · {{ report.stage_label }}</span></nav>
+    <a class="back-to-list" href="/weekly"><span aria-hidden="true">←</span> 返回动态列表</a>
     <article class="weekly-report">
       <header class="detail-header">
         <div class="card-flags"><span class="badge">{{ report.district_name }}</span><span class="badge">{{ report.stage_label }}</span><span class="period-badge">{{ report.period_label }}</span></div>

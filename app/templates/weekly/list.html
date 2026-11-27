@@ -4,37 +4,58 @@
 <main class="page-main">
   <div class="container">
     <nav class="breadcrumbs" aria-label="面包屑"><a href="/">首页</a><span aria-hidden="true">/</span><span>插班动态</span></nav>
+    {% set latest = namespace(value='') %}
+    {% for week in data['items'] %}
+      {% for report in week.reports %}
+        {% set modified_at = report.content_modified_at or report.first_published_at %}
+        {% if modified_at and modified_at > latest.value %}{% set latest.value = modified_at %}{% endif %}
+      {% endfor %}
+    {% endfor %}
     <header class="weekly-intro">
-      <span class="eyebrow">每周更新 · 按地区与学段整理</span>
-      <h1>插班申请动态</h1>
-      <p>查阅本站本周新收录的学校插班申请入口，并从校方页面了解实际安排。</p>
+      <div>
+        <span class="eyebrow">每周更新 · 按地区与学段整理</span>
+        <h1>插班申请动态</h1>
+        <p>查阅本站本周新收录的学校插班申请信息，快速筛选地区与学段，了解学校官方安排。</p>
+      </div>
+      {% if latest.value %}
+      <div class="hero-note">
+        <span class="note-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5" width="17" height="16" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3v4M16.5 3v4M4 9.5h16M8 13h3M8 16.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </span>
+        <span><span class="note-label">最近更新</span><time class="note-value" datetime="{{ latest.value }}">{{ latest.value|hk_date }}</time></span>
+      </div>
+      {% endif %}
     </header>
-    <div class="filter-panel">
-      <div class="time-filter"><span class="filter-caption">时间</span><div class="time-shortcuts">{% for range in quick_ranges %}<a class="time-shortcut {% if active_time_range == range.key %}active{% endif %}" href="{{ weekly_page_url(1, range.filters) }}" {% if active_time_range == range.key %}aria-current="true"{% endif %}>{{ range.label }}</a>{% endfor %}</div></div>
+
+    <section class="filter-panel" aria-label="动态筛选">
+      <div class="time-filter"><span class="filter-caption">时间</span><div class="time-shortcuts" role="group" aria-label="时间范围">{% for range in quick_ranges %}<a class="time-shortcut {% if active_time_range == range.key %}active{% endif %}" href="{{ weekly_page_url(1, range.filters) }}" {% if active_time_range == range.key %}aria-current="true"{% endif %}>{{ range.label }}</a>{% endfor %}</div></div>
       <form method="get" action="/weekly" aria-label="按周、区域与学段筛选插班动态">
         {% if filters.all_time %}<input type="hidden" name="all_time" value="1">{% endif %}
+        <div class="filter-grid">
+          <div class="field"><label for="weekly-district">区域</label><select id="weekly-district" name="district" onchange="this.form.submit()"><option value="">全部区域</option>{% for district in district_options %}<option value="{{ district }}" {% if filters.district == district %}selected{% endif %}>{{ district }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="weekly-stage">学段</label><select id="weekly-stage" name="stage" onchange="this.form.submit()"><option value="">全部学段</option><option value="secondary" {% if filters.stage == 'secondary' %}selected{% endif %}>中学</option><option value="primary" {% if filters.stage == 'primary' %}selected{% endif %}>小学</option></select></div>
+          <div class="field filter-actions"><a class="btn ghost" href="/weekly">清除条件 <span aria-hidden="true">↺</span></a><noscript><button class="btn primary" type="submit">查看结果</button></noscript></div>
+        </div>
         <details class="custom-weeks" {% if active_time_range == 'custom' %}open{% endif %}>
-          <summary>按周自定义</summary>
+          <summary><span class="chevron" aria-hidden="true">▾</span> 按周自定义</summary>
           <div class="custom-week-grid">
             <div class="field"><label for="weekly-start-date">开始周</label><select id="weekly-start-date" name="start_date" onchange="this.form.submit()">{% if filters.start_date and (week_options|selectattr('start', 'equalto', filters.start_date)|list|length == 0) %}<option value="{{ filters.start_date }}" selected hidden>{{ filters.start_date }}（当前开始日期）</option>{% endif %}<option value="">不限开始</option>{% for week in week_options %}<option value="{{ week.start }}" {% if filters.start_date == week.start %}selected{% endif %}>{{ week.label }}</option>{% endfor %}</select></div>
             <div class="field"><label for="weekly-end-date">结束周</label><select id="weekly-end-date" name="end_date" onchange="this.form.submit()">{% if filters.end_date and (week_options|selectattr('end', 'equalto', filters.end_date)|list|length == 0) %}<option value="{{ filters.end_date }}" selected hidden>{{ filters.end_date }}（当前结束日期）</option>{% endif %}<option value="">不限结束</option>{% for week in week_options %}<option value="{{ week.end }}" {% if filters.end_date == week.end %}selected{% endif %}>{{ week.label }}</option>{% endfor %}</select></div>
           </div>
         </details>
-        <div class="filter-grid">
-          <div class="field"><label for="weekly-district">区域</label><select id="weekly-district" name="district" onchange="this.form.submit()"><option value="">全部区域</option>{% for district in district_options %}<option value="{{ district }}" {% if filters.district == district %}selected{% endif %}>{{ district }}</option>{% endfor %}</select></div>
-          <div class="field"><label for="weekly-stage">学段</label><select id="weekly-stage" name="stage" onchange="this.form.submit()"><option value="">全部学段</option><option value="secondary" {% if filters.stage == 'secondary' %}selected{% endif %}>中学</option><option value="primary" {% if filters.stage == 'primary' %}selected{% endif %}>小学</option></select></div>
-          <div class="field filter-actions"><a class="btn ghost" href="/weekly">清除条件</a></div>
-        </div>
+        <p class="filter-note">选择时间范围、区域或学段后自动筛选</p>
       </form>
-      <p class="filter-note">快捷时间点击即可查看；自定义周、区域和学段选择后自动筛选。</p>
-    </div>
-    <div class="results-meta"><span>共 {{ data.total }} 个有公开动态的周期</span><span>按时间范围倒序 · 仅展示已发布动态</span></div>
+    </section>
+
+    <div class="results-meta"><span>共 <strong>{{ data.total }}</strong> 个有公开动态的周期</span><span>按时间范围倒序 · 仅展示已发布动态</span></div>
     {% if data['items'] %}
       {% for week in data['items'] %}
       <section class="week-group" aria-labelledby="week-{{ week.week_start }}">
         <header class="week-heading">
+          <span class="week-dot" aria-hidden="true"></span>
+          <span class="week-kicker">收录周期</span>
           <div class="week-range"><time id="week-{{ week.week_start }}" datetime="{{ week.week_start }}">{{ week.week_start }}</time><span class="week-range-separator">至</span><time datetime="{{ week.week_end }}">{{ week.week_end }}</time></div>
-          <span>{{ week.reports|length }} 份动态</span>
+          <span class="week-total"><span aria-hidden="true">●</span> {{ week.reports|length }} 份动态</span>
         </header>
         <div class="report-list">
           {% for report in week.reports %}
@@ -42,7 +63,8 @@
             <div class="report-card-main">
               <div class="card-flags"><span class="badge">{{ report.district_name }}</span><span class="badge">{{ report.stage_label }}</span>{% if report.first_published_at %}<span class="card-date">{{ report.first_published_at|hk_datetime }} 发布</span>{% endif %}</div>
               <h2><a href="/weekly/{{ report.id }}">{{ report.title }}</a></h2>
-              <p class="report-period">{{ report.period_label }}</p>
+              <p class="report-desc">汇总本周本站新收录的{{ report.district_name }}{{ report.stage_label }}插班相关信息与学校官方申请入口。</p>
+              <div class="report-meta"><span>收录周期：{{ report.period_label }}</span>{% if report.content_modified_at %}<span>更新于 {{ report.content_modified_at|hk_date }}</span>{% endif %}</div>
             </div>
             <a class="card-more" href="/weekly/{{ report.id }}" aria-label="查看{{ report.district_name }}{{ report.stage_label }}动态：{{ report.title }}">查看本周收录 <span aria-hidden="true">→</span></a>
           </article>
@@ -64,6 +86,10 @@
       {% if data.page < data.pages %}<a class="page-link" rel="next" href="{{ weekly_page_url(data.page + 1, filters) }}">下一页</a>{% else %}<span class="page-link disabled" aria-disabled="true">下一页</span>{% endif %}
     </nav>
     {% endif %}
+    <div class="info-note">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 10.5v5M12 7.5h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>信息说明：本站整理公开发布的学校插班信息，收录时间不代表学校开放申请的时间。申请资格、学额、截止日期及具体安排，请以学校官方公布为准。</span>
+    </div>
   </div>
 </main>
 {% endblock %}
