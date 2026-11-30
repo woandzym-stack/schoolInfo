@@ -1,6 +1,7 @@
 {% extends "weekly/base.html" %}
 {% block og_type %}article{% endblock %}
 {% block head %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2/dist/index.css">
 <script type="application/ld+json">{{ json_ld|tojson }}</script>
 {% endblock %}
 {% block content %}
@@ -24,7 +25,13 @@
         <div class="school-list">
           {% for school in report.schools %}
           <section class="school-item">
-            <h3>{{ school.name }}</h3>
+            <div class="school-heading">
+              <h3>{{ school.name }}</h3>
+              <button class="school-favorite" type="button" data-school-id="{{ school.school_id }}"
+                      aria-pressed="false" title="收藏该校全部年级，随时查看插班入口">
+                <span class="favorite-label">收藏这所学校</span>
+              </button>
+            </div>
             <ul class="application-links">
               {% for link in school.links %}
               <li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer"><span>{{ link.name }}</span><span class="link-arrow" aria-hidden="true">↗</span><span class="sr-only">（新窗口打开学校官方页面）</span></a></li>
@@ -41,4 +48,81 @@
     </article>
   </div>
 </main>
+<div id="weekly-auth-app"><auth-modal></auth-modal></div>
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2/dist/index.full.min.js"></script>
+<script src="/static/js/auth.js"></script>
+<script>
+(function () {
+  const buttons = Array.from(document.querySelectorAll('.school-favorite'));
+  const favoriteIds = new Set();
+  const pendingIds = new Set();
+  let favoritesRequest = 0;
+
+  function renderButtons() {
+    for (const button of buttons) {
+      const schoolId = Number(button.dataset.schoolId);
+      const subscribed = favoriteIds.has(schoolId);
+      const pending = pendingIds.has(schoolId);
+      button.setAttribute('aria-pressed', String(subscribed));
+      button.setAttribute('aria-busy', String(pending));
+      button.disabled = subscribed || pending;
+      button.title = subscribed ? '已收藏，可在「我的收藏」查看' : '收藏该校全部年级，随时查看插班入口';
+      button.querySelector('.favorite-label').textContent = pending ? '收藏中…' : (subscribed ? '已收藏' : '收藏这所学校');
+    }
+  }
+
+  async function loadFavorites() {
+    const requestId = ++favoritesRequest;
+    try {
+      const list = await SchoolAuth.api('/api/v1/subscriptions');
+      if (requestId !== favoritesRequest) return;
+      favoriteIds.clear();
+      for (const item of list || []) favoriteIds.add(Number(item.school_id));
+      renderButtons();
+    } catch (e) { /* 未登录或加载失败不影响周报阅读 */ }
+  }
+
+  async function subscribeSchool(button) {
+    const schoolId = Number(button.dataset.schoolId);
+    if (favoriteIds.has(schoolId) || pendingIds.has(schoolId)) return;
+    pendingIds.add(schoolId);
+    renderButtons();
+    try {
+      const data = await SchoolAuth.api('/api/v1/subscriptions', {
+        method: 'POST',
+        body: { school_id: schoolId, grades: [] }
+      });
+      favoriteIds.add(Number(data.school_id));
+      ElementPlus.ElMessage.success('已收藏全部年级，可在「我的收藏」查看');
+      await loadFavorites();
+    } catch (e) {
+      ElementPlus.ElMessage.error(e.message || '收藏失败，请稍后再试');
+    } finally {
+      pendingIds.delete(schoolId);
+      renderButtons();
+    }
+  }
+
+  for (const button of buttons) {
+    button.addEventListener('click', () => SchoolAuth.requireLogin(() => subscribeSchool(button)));
+  }
+
+  const authApp = Vue.createApp({});
+  authApp.component('auth-modal', SchoolAuth.AuthModal);
+  authApp.use(ElementPlus);
+  authApp.mount('#weekly-auth-app');
+
+  Vue.watch(() => SchoolAuth.state.user, (user) => {
+    if (user) {
+      loadFavorites();
+    } else {
+      favoritesRequest += 1;
+      favoriteIds.clear();
+      renderButtons();
+    }
+  });
+  SchoolAuth.init();
+})();
+</script>
 {% endblock %}

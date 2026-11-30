@@ -1,6 +1,6 @@
 """页面 PV / 来源 / 核心事件统计。
 
-仅 Redis 计数（累计 + 日维度），供后台查看，不落 MySQL。
+仅 Redis 计数（累计 + 日维度），供后台查看，不落 MySQL。周报详情的 page 为 weekly:{report_id}。
 - key: pv:{page}:total              累计 PV，不过期
 - key: pv:{page}:{YYYY-MM-DD}       当日 PV，TTL 40 天
 - key: pv:src:{page}:{YYYY-MM-DD}   当日来源分布 hash（field=来源，value=次数），TTL 40 天
@@ -29,7 +29,7 @@ from app.core.task_store import redis_async
 # 日维度 key 保留天数
 DAILY_TTL_SECONDS = 40 * 24 * 3600
 
-# 参与统计的页面标识（与 ui.py / main.py 打点处保持一致）
+# 固定页面标识（与 ui.py / main.py 打点处保持一致）；周报详情使用 weekly:{report_id} 动态标识。
 TRACKED_PAGES = ("schools", "subscriptions")
 
 # 参与统计的核心事件（与 schools.py 打点处保持一致）：
@@ -153,6 +153,11 @@ async def incr_pv(page: str, request: Request) -> None:
         logger.error(f"PV incr error for page={page}: {e}")
 
 
+async def incr_weekly_pv(report_id: int, request: Request) -> None:
+    """公开周报详情 PV；与周报列表使用同一动态页面标识。"""
+    await incr_pv(f"weekly:{report_id}", request)
+
+
 async def incr_event(name: str, request: Request) -> None:
     """核心事件计数（搜索/查看插班链接等）。
 
@@ -228,6 +233,15 @@ async def get_pv_overview(days: int = 7) -> dict[str, dict[str, Any]]:
     for page in TRACKED_PAGES:
         overview[page]["sources"] = sources[page]
     return overview
+
+
+async def get_weekly_pv_overview(report_ids: list[int], days: int = 7) -> dict[int, dict[str, Any]]:
+    """按周报 ID 返回累计 PV 与最近 N 天日 PV；一次 mget，避免逐篇访问 Redis。"""
+    if not report_ids:
+        return {}
+    names = tuple(f"weekly:{report_id}" for report_id in report_ids)
+    overview = await _counter_overview("pv", names, _window_dates(days))
+    return {report_id: overview[name] for report_id, name in zip(report_ids, names)}
 
 
 async def get_event_overview(days: int = 7) -> dict[str, dict[str, Any]]:

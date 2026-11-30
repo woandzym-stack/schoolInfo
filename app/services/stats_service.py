@@ -1,4 +1,4 @@
-"""统计后台聚合：Redis 计数（PV/来源/事件）+ MySQL 转化实数（注册/订阅）。
+"""统计后台聚合：Redis 计数（PV/来源/事件）+ MySQL 转化实数与公开周报清单。
 
 注册与订阅以数据库为准直接 COUNT——数据本就落库，另写一套计数器只会造成双写不一致。
 """
@@ -6,12 +6,14 @@
 from datetime import date, datetime, time
 from typing import Any
 
-from sqlmodel import func, select
+from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.subscriptions import Subscriptions
 from app.models.users import Users
-from app.services.pv_stats import get_event_overview, get_pv_overview
+from app.models.weekly_reports import WeeklyReports
+from app.services.pv_stats import get_event_overview, get_pv_overview, get_weekly_pv_overview
+from app.services.weekly_report_service import STAGE_LABELS
 
 
 async def _conversion_stats(db: AsyncSession) -> dict[str, dict[str, int]]:
@@ -31,10 +33,51 @@ async def _conversion_stats(db: AsyncSession) -> dict[str, dict[str, int]]:
     }
 
 
+async def _weekly_report_stats(db: AsyncSession, days: int) -> list[dict[str, Any]]:
+    """公开周报清单及访问数据；只批量读取一次 MySQL 和一次 Redis。"""
+    reports = list(
+        (
+            await db.exec(
+                select(WeeklyReports)
+                .where(WeeklyReports.status == "published")
+                .order_by(
+                    col(WeeklyReports.week_start).desc(),
+                    col(WeeklyReports.district_name),
+                    col(WeeklyReports.stage).desc(),
+                    col(WeeklyReports.id),
+                )
+            )
+        ).all()
+    )
+    report_ids = [report.id for report in reports if report.id is not None]
+    pv_by_id = await get_weekly_pv_overview(report_ids, days)
+    today = date.today().isoformat()
+
+    items: list[dict[str, Any]] = []
+    for report in reports:
+        assert report.id is not None
+        info = pv_by_id.get(report.id, {"total": 0, "daily": {}})
+        daily = info["daily"]
+        items.append(
+            {
+                "id": report.id,
+                "title": report.title,
+                "period_label": report.period_label,
+                "district_name": report.district_name,
+                "stage_label": STAGE_LABELS.get(report.stage, report.stage),
+                "range_total": sum(daily.values()),
+                "today": daily.get(today, 0),
+                "total": info["total"],
+            }
+        )
+    return items
+
+
 async def get_stats_overview(db: AsyncSession, days: int = 7) -> dict[str, Any]:
-    """统计后台总览：页面 PV（含来源）+ 核心事件 + 转化实数。"""
+    """统计后台总览：页面 PV（含来源）+ 核心事件 + 转化实数 + 公开周报访问。"""
     return {
         "pages": await get_pv_overview(days),
         "events": await get_event_overview(days),
         "conversions": await _conversion_stats(db),
+        "weekly_reports": await _weekly_report_stats(db, days),
     }

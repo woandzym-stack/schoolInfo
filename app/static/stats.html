@@ -133,6 +133,27 @@
   .table-view th { color: var(--text-secondary); font-weight: 500; }
   .table-view td:first-child, .table-view th:first-child { text-align: left; }
 
+  /* 周报列表：长标题允许换行，其余数值保持表格数字对齐 */
+  .report-table-scroll { overflow-x: auto; }
+  .report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .report-table th, .report-table td {
+    padding: 10px 8px; border-bottom: 1px solid var(--gridline);
+    text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .report-table th { color: var(--text-secondary); font-weight: 500; }
+  .report-table th:first-child, .report-table td:first-child,
+  .report-table th:nth-child(2), .report-table td:nth-child(2) { text-align: left; }
+  .report-table tbody tr:last-child td { border-bottom: 0; }
+  .report-table .report-title { min-width: 260px; max-width: 480px; white-space: normal; font-variant-numeric: normal; }
+  .report-title a { color: var(--text-primary); text-decoration: none; }
+  .report-title a:hover, .report-title a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+  .report-table .report-period { color: var(--text-secondary); }
+  .report-empty { margin: 0; padding: 20px 0 8px; color: var(--text-muted); font-size: 13px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+
   /* 来源分布 */
   .src { margin-top: 12px; border-top: 1px solid var(--gridline); padding-top: 12px; }
   .src h3 { font-size: 13px; margin: 0 0 8px; color: var(--text-secondary); font-weight: 500; }
@@ -166,6 +187,7 @@
   <div id="content">
     <section class="kpi-row" id="kpis"></section>
     <section id="charts"></section>
+    <section id="weekly-reports"></section>
   </div>
 </div>
 <div id="tooltip" role="status"></div>
@@ -215,6 +237,7 @@ async function load(days) {
 
 function renderNotice(html) {
   document.getElementById("kpis").innerHTML = "";
+  document.getElementById("weekly-reports").innerHTML = "";
   const charts = document.getElementById("charts");
   charts.innerHTML = "";
   const div = document.createElement("div");
@@ -225,6 +248,7 @@ function renderNotice(html) {
 
 function render(data) {
   renderKpis(data);
+  renderWeeklyReports(data.weekly_reports || []);
   const charts = document.getElementById("charts");
   charts.innerHTML = "";
   for (const [page, info] of Object.entries(data.pages || {})) {
@@ -233,6 +257,81 @@ function render(data) {
   for (const [ev, info] of Object.entries(data.events || {})) {
     charts.appendChild(renderCard(EVENT_NAMES[ev] || ev, info, null));
   }
+}
+
+function renderWeeklyReports(reports) {
+  const container = document.getElementById("weekly-reports");
+  container.innerHTML = "";
+
+  const card = document.createElement("article");
+  card.className = "card";
+  const h2 = document.createElement("h2");
+  const heading = document.createElement("span");
+  heading.textContent = "周报访问统计";
+  const count = document.createElement("span");
+  count.className = "total";
+  count.textContent = `${reports.length} 篇公开周报`;
+  h2.append(heading, count);
+  card.appendChild(h2);
+
+  if (!reports.length) {
+    const empty = document.createElement("p");
+    empty.className = "report-empty";
+    empty.textContent = "暂无公开周报";
+    card.appendChild(empty);
+    container.appendChild(card);
+    return;
+  }
+
+  const scroll = document.createElement("div");
+  scroll.className = "report-table-scroll";
+  const table = document.createElement("table");
+  table.className = "report-table";
+  const caption = document.createElement("caption");
+  caption.className = "sr-only";
+  caption.textContent = "每篇公开周报的所选时间范围、今日及累计访问次数";
+  table.appendChild(caption);
+
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const label of ["周报", "周期", `近 ${currentDays} 天 PV`, "今日 PV", "累计 PV"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  for (const report of reports) {
+    const tr = document.createElement("tr");
+    const titleCell = document.createElement("td");
+    titleCell.className = "report-title";
+    const link = document.createElement("a");
+    link.href = `/weekly/${encodeURIComponent(report.id)}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = report.title;
+    link.title = "打开周报（新窗口）";
+    titleCell.appendChild(link);
+
+    const periodCell = document.createElement("td");
+    periodCell.className = "report-period";
+    periodCell.textContent = report.period_label;
+    tr.append(titleCell, periodCell);
+
+    for (const value of [report.range_total, report.today, report.total]) {
+      const td = document.createElement("td");
+      td.textContent = fmt(value);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  scroll.appendChild(table);
+  card.appendChild(scroll);
+  container.appendChild(card);
 }
 
 function makeTile(label, total, deltaText) {

@@ -12,6 +12,7 @@ from app.core.templates import templates
 from app.models.users import Users
 from app.schemas.weekly_report import OptionalDateQuery, StageQuery
 from app.services import weekly_report_service
+from app.services.pv_stats import incr_weekly_pv
 
 page_router = APIRouter(include_in_schema=False)
 
@@ -176,6 +177,7 @@ async def weekly_detail_page(
     report = await weekly_report_service.get_public_report(db, report_id)
     if report is None:
         return _not_found(request)
+    await incr_weekly_pv(report_id, request)
     canonical = f"{settings.SITE_BASE_URL}/weekly/{report_id}"
     return _detail_response(request, report, canonical, "index,follow")
 

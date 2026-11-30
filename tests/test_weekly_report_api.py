@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.v1.endpoints import weekly_pages
 from app.core.auth import get_current_user
 from app.core.config import settings
 from app.core.db import get_async_db
@@ -452,6 +453,9 @@ def test_public_html_index_and_detail(client, monkeypatch):
     assert '<a class="back-to-list" href="/weekly">' in response.text
     assert "返回动态列表" in response.text
     assert "示例中學" in response.text
+    assert 'data-school-id="1"' in response.text
+    assert "收藏这所学校" in response.text
+    assert '<script src="/static/js/auth.js"></script>' in response.text
     assert "学段：中学" in response.text
     assert "小学" not in response.text
     assert '<link rel="canonical" href="https://school.ddup.app/weekly/7">' in response.text
@@ -464,6 +468,31 @@ def test_public_html_index_and_detail(client, monkeypatch):
     assert json_ld["datePublished"] == "2026-11-16T12:00:00+08:00"
     assert json_ld["dateModified"] == "2026-11-17T09:30:00+08:00"
     assert json_ld["mainEntityOfPage"] == "https://school.ddup.app/weekly/7"
+
+
+def test_public_detail_counts_pv_but_missing_report_and_admin_preview_do_not(client, monkeypatch):
+    counted = []
+
+    async def detail(db, report_id):
+        return _public_report() if report_id == 7 else None
+
+    async def preview(db, report_id):
+        return _public_report()
+
+    async def count(report_id, request):
+        counted.append((report_id, request.url.path))
+
+    monkeypatch.setattr(service, "get_public_report", detail)
+    monkeypatch.setattr(service, "get_admin_preview", preview)
+    monkeypatch.setattr(weekly_pages, "incr_weekly_pv", count)
+
+    assert client.get("/weekly/7").status_code == 200
+    assert client.get("/weekly/999999").status_code == 404
+
+    monkeypatch.setattr(settings, "ADMIN_USERNAMES", "editor")
+    _sign_in_as("editor")
+    assert client.get("/ui/admin/weekly/7/preview").status_code == 200
+    assert counted == [(7, "/weekly/7")]
 
 
 def test_weekly_html_filters_persist_in_form_pagination_and_seo(client, monkeypatch):

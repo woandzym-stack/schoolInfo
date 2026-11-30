@@ -11,6 +11,13 @@
   --notice: #f8f2e8;
   --notice-line: #dfcba8;
   --shadow: 0 8px 26px rgba(25, 42, 70, .055);
+  --el-color-primary: #17243b;
+  --el-color-primary-light-3: #4a5878;
+  --el-color-primary-light-5: #7a86a3;
+  --el-color-primary-light-7: #aab2c6;
+  --el-color-primary-light-8: #c3c9d8;
+  --el-color-primary-light-9: #e8eaf0;
+  --el-color-primary-dark-2: #101a2c;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -127,6 +134,19 @@ h1, h2, h3 { font-family: "Noto Serif SC", "Noto Serif TC", "Songti SC", serif; 
 .stage-heading span { color: var(--slate); font-size: 11px; }
 .school-item { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(0, 1.4fr); gap: 24px; padding-block: 20px; border-bottom: 1px solid var(--hairline); }
 .school-item h3 { font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; }
+.school-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.school-heading h3 { min-width: 0; }
+.school-favorite {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-height: 30px; padding: 4px 10px; border: 1px solid #e6c7c2; border-radius: 999px;
+  background: #fff8f7; color: var(--seal); font-family: inherit; font-size: 11px; font-weight: 650;
+  line-height: 1.4; white-space: nowrap; cursor: pointer; transition: border-color .18s ease, background .18s ease;
+}
+.school-favorite::before { content: "☆"; margin-right: 4px; font-size: 14px; line-height: 1; }
+.school-favorite:hover { border-color: var(--seal); background: var(--seal-soft); }
+.school-favorite[aria-pressed="true"] { border-color: var(--hairline); background: var(--paper); color: var(--slate); }
+.school-favorite[aria-pressed="true"]::before { content: "✓"; color: var(--seal); }
+.school-favorite:disabled { cursor: default; opacity: 1; }
 .application-links { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .application-links a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 9px 12px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .application-links a:hover { border-color: #d7a39d; background: #fbf3f1; color: var(--seal); }
